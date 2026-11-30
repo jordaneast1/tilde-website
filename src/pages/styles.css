@@ -464,6 +464,19 @@ input[name="honeypot"] {
 }
 
 
+/* Two-column image grid for project pages: <div class="image-grid"> around
+   <img> tags in a markdown file. Gatsby's image wrappers use auto margins with
+   no width, which collapses them to 0 inside a grid, so give them full width. */
+.image-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+}
+
+.image-grid > .gatsby-resp-image-wrapper {
+  width: 100%;
+}
+
 .gatsby-resp-image-wrapper{
   margin-top: 50px;
   margin-bottom: 50px;

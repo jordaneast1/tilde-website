@@ -79,7 +79,7 @@ const Work = () => {
 
     { title: "RÜFÜS DU SOL Coachella", imageUrl: "media/_Music/Rufus/Coachella/Copy of Coachella_24_JORGPHOTO_20240419_191900_4318.jpg", link: "/RDS-Coachella/", linkText: " ", category: "music" },
     { title: "RÜFÜS DU SOL Surrender", imageUrl: "media/_Music/Rufus/Surrender Tour/RUFUS+DU+SOL_Red+Rocks_20221016_FM_128_Forrest Mondlane Jr..jpg", link: "/RDS-Surrender/", linkText: "RÜFÜS DU SOL Surrender", category: "music" },
-    { title: "RÜFÜS DU SOL Atlas 10 Years", imageUrl: "media/_Music/Rufus/Surrender Tour/221202_MitchLowePhoto_RUFUSDUSOL-4-scaled.png", link: "/RDS-Atlas/", linkText: "RÜFÜS DU SOL Atlas 10 Years", category: "music" },
+    { title: "RÜFÜS DU SOL Atlas 10 Years", imageUrl: "media/_Music/Rufus/Atlas/RDS_Atlas_VinylBox_004.png", link: "/RDS-Atlas/", linkText: "RÜFÜS DU SOL Atlas 10 Years", category: "music" },
 
     // { title: "Flight Facility Product Renders", imageUrl: "RUFUS+DU+SOL_Red+Rocks_20221016_FM_128_Forrest Mondlane Jr..jpg", link: "/FLightFacility/", linkText: " ", category: "music" },
     { title: "VAD - A Minecraft Movie", imageUrl: "media/_Virtual Production/Minecraft/minecraft-movie-vad-showreel.png", link: "/minecraft-movie", linkText: "", category: "virtual-production" },

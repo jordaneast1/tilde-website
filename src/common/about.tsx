@@ -75,9 +75,18 @@ const Bio = styled.ul`
   opacity: 0;
   transition: opacity 0.3s ease;
 
-  /* each item on its own line; a long item that wraps is still one item */
+  /* each item on its own line, marked with a dot point; the hanging indent
+     keeps a wrapped line aligned with its text, not the dot */
   li {
-    margin: 0 0 0.35em;
+    position: relative;
+    margin: 0 0 0.5em;
+    padding-left: 1em;
+  }
+
+  li::before {
+    content: "•";
+    position: absolute;
+    left: 0;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -143,7 +152,10 @@ export const About = () => {
         <Intro data-aos="fade-down">
           <h1>About us</h1>
           <p>
-          Tilde Visual is the creative partnerhip of Jordan East and Pat Younis. Our collaboration started with our shared interest in interactive technologies, music and games but grew when we realsied our complementary skillsets covered all bases when building the projects we wanted to make. To be reductive...
+          Tilde Visual is the creative partnerhip of Jordan East and Pat Younis. 
+          </p>
+          <p>
+          Our collaboration started with our shared interest in interactive technologies, music and games, but grew when we realsied our complementary skillsets covered a lot of ground when building the projects we wanted to make. To be reductive...
           </p>
         </Intro>
 

@@ -23,17 +23,21 @@ const SPLAT_URL = '/splat/mttilde-lod.rad'
 // full scene (about 1.1M splats at the finest level).
 const IS_MOBILE = typeof window !== 'undefined' &&
   (window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 1024)
-const SPLAT_BUDGET = IS_MOBILE ? 400_000 : 1_600_000
-const MAX_PIXEL_RATIO = IS_MOBILE ? 1.5 : 2
+// Mobile budget is a hard cap (no overshoot) on how much detail streams in.
+const SPLAT_BUDGET = IS_MOBILE ? 150_000 : 1_600_000
+const MAX_PIXEL_RATIO = IS_MOBILE ? 1 : 2
 const MAX_CPU_BYTES = (IS_MOBILE ? 512 : 2048) * 1024 * 1024
 const MAX_GPU_BYTES = (IS_MOBILE ? 256 : 1024) * 1024 * 1024
 
 // Transform for the splat. The rotation quaternion is deliberately NOT
 // normalised: the previous renderer composed its matrix from these exact
 // values, so composing them the same way keeps the framing identical.
-// The y position compensates for mttilde_Cleanup.ply being exported
-// ~4.55 units higher (in file space) than the old .splat.
-const SPLAT_POSITION = new THREE.Vector3(0, 5.9, 0)
+// The position puts the peak just above the point the camera orbits
+// (the origin): the peak is at about (5.5, 13.7, 6.4) with no offset, so
+// this lowers the mountain ~11.7 units and centres the peak on the orbit.
+// Raise PEAK_HEIGHT to look further down the mountain, lower it to look up.
+const PEAK_HEIGHT = 2
+const SPLAT_POSITION = new THREE.Vector3(-5.49, 5.9 - 13.66 + PEAK_HEIGHT, -6.44)
 const SPLAT_ROTATION = new THREE.Quaternion(0, -0.6, 0, 0.707)
 const SPLAT_SCALE = new THREE.Vector3(1.3, -1.3, 1.3)
 
@@ -252,7 +256,12 @@ const MainCanvas = () => {
 
     // encodeLinear: false keeps the splat colours in sRGB, matching how the
     // skybox and the (OutputPass-free) post-processing chain handle colour.
-    splatRenderer = new GaussianSplatRenderer({ renderer, encodeLinear: false })
+    // On mobile, trim each splat's soft edge, skip tiny splats and re-sort
+    // less often; all three cut GPU/CPU work for little visible change.
+    const mobileQuality = IS_MOBILE
+      ? { maxStdDev: Math.sqrt(5), minPixelRadius: 2, minSortIntervalMs: 100 }
+      : {}
+    splatRenderer = new GaussianSplatRenderer({ renderer, encodeLinear: false, ...mobileQuality })
     scene.add(splatRenderer)
 
     streaming = new RadStreamScheduler({
@@ -260,6 +269,8 @@ const MainCanvas = () => {
       maxSh: 0,
       maxResidentCpuBytes: MAX_CPU_BYTES,
       maxResidentGpuBytes: MAX_GPU_BYTES,
+      splatBudgetTolerance: IS_MOBILE ? 0 : 0.1,
+      maxConcurrentLoads: IS_MOBILE ? 2 : 4,
       fadeDurationMs: 400,
     })
     streaming.group.matrixAutoUpdate = false

@@ -10,8 +10,23 @@ import { SobelWithOpacity } from '../common/Shaders/SobelWithOpacity';
 import { PixelShader } from './Shaders/PixelShader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
-// Splat scene, served from /static
-const SPLAT_URL = '/mttilde_Cleanup.ply'
+// Splat scene with levels of detail (LOD), served from /static/splat.
+// Built from mttilde_Cleanup.ply with gaussian-splat-lite's converter:
+//   npx --package gaussian-splat-lite gsl-build-rad static/mttilde_Cleanup.ply \
+//     --max-sh 0 --rad-chunked -o static/splat/mttilde-lod.rad
+// The .rad header is small; the .radc chunks stream in as the camera needs
+// them, so phones load and draw far fewer splats than desktops.
+const SPLAT_URL = '/splat/mttilde-lod.rad'
+
+// Phones and tablets: fewer splats, smaller memory caches and a capped pixel
+// ratio (a 3x phone screen otherwise shades 9x the pixels). Desktop keeps the
+// full scene (about 1.1M splats at the finest level).
+const IS_MOBILE = typeof window !== 'undefined' &&
+  (window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 1024)
+const SPLAT_BUDGET = IS_MOBILE ? 400_000 : 1_600_000
+const MAX_PIXEL_RATIO = IS_MOBILE ? 1.5 : 2
+const MAX_CPU_BYTES = (IS_MOBILE ? 512 : 2048) * 1024 * 1024
+const MAX_GPU_BYTES = (IS_MOBILE ? 256 : 1024) * 1024 * 1024
 
 // Transform for the splat. The rotation quaternion is deliberately NOT
 // normalised: the previous renderer composed its matrix from these exact
@@ -40,7 +55,8 @@ const MainCanvas = () => {
   let loadingscreen = useRef()
   let texLoader = useRef();
 
-  let splat = useRef();
+  let streaming = useRef();
+  let sceneReady = false;
   let splatRenderer = useRef();
   let renderer = useRef();
   let camera = useRef();
@@ -114,9 +130,13 @@ const MainCanvas = () => {
     let delta = then ? now - then : 0;
     then = now;
 
-    // fade the splat in after loading; the sobel edge effect fades with it
-    fadeInPercentage = Math.min(1, fadeInPercentage + delta / SPLAT_FADE_IN);
-    splat.opacity = fadeInPercentage;
+    // the streaming scheduler picks and loads detail; it must run every frame
+    streaming.update();
+
+    // after loading, the sobel edge effect fades out over SPLAT_FADE_IN
+    if (sceneReady) {
+      fadeInPercentage = Math.min(1, fadeInPercentage + delta / SPLAT_FADE_IN);
+    }
 
     // update shaders using smoothed scroll position
     scrollPos = THREE.MathUtils.lerp( scrollPos, targetScrollPos, 0.05 );
@@ -145,7 +165,13 @@ const MainCanvas = () => {
     }
 
     // the splat renderer updates and sorts automatically on each render
-    if (( params.enable === true )){
+    // until the first splats are on screen, render plainly behind the
+    // loading screen so streamed data can reach the GPU
+    if (!sceneReady) {
+
+      renderer.render(scene, camera);
+
+    } else if (( params.enable === true )){
 
       composer.render();
 
@@ -173,7 +199,7 @@ const MainCanvas = () => {
     // gaussian-splat-lite recommends antialias off: MSAA slows splats down
     // without improving them
     renderer = new THREE.WebGLRenderer({ antialias: false })
-    renderer.setPixelRatio(window.devicePixelRatio)
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO))
     renderer.setSize(w, h)
     renderer.setClearColor('#0000')
     renderer.autoClear = true;
@@ -201,13 +227,13 @@ const MainCanvas = () => {
 
     // Sobel operator
     effectSobel = new ShaderPass( SobelWithOpacity );
-    effectSobel.uniforms[ 'resolution' ].value.x = window.innerWidth * window.devicePixelRatio;
-    effectSobel.uniforms[ 'resolution' ].value.y = window.innerHeight * window.devicePixelRatio;
+    effectSobel.uniforms[ 'resolution' ].value.x = window.innerWidth * renderer.getPixelRatio();
+    effectSobel.uniforms[ 'resolution' ].value.y = window.innerHeight * renderer.getPixelRatio();
     effectSobel.uniforms[ 'opacity' ].value = params.sobelOpacity;
 
     effectPixel = new ShaderPass( PixelShader );
     effectPixel.uniforms[ "resolution" ].value = new THREE.Vector2( window.innerWidth, window.innerHeight );
-    effectPixel.uniforms[ "resolution" ].value.multiplyScalar( window.devicePixelRatio );
+    effectPixel.uniforms[ "resolution" ].value.multiplyScalar( renderer.getPixelRatio() );
 
     window.addEventListener('resize', () => {
       resize(threeElement)
@@ -222,26 +248,36 @@ const MainCanvas = () => {
   const loadScene = async () => {
     // Imported here (browser only) so Gatsby's server-side render never
     // evaluates the library.
-    const { GaussianSplatRenderer, SplatMesh } = await import('gaussian-splat-lite')
+    const { GaussianSplatRenderer, RadStreamScheduler } = await import('gaussian-splat-lite')
 
     // encodeLinear: false keeps the splat colours in sRGB, matching how the
     // skybox and the (OutputPass-free) post-processing chain handle colour.
     splatRenderer = new GaussianSplatRenderer({ renderer, encodeLinear: false })
     scene.add(splatRenderer)
 
-    splat = new SplatMesh({ url: SPLAT_URL, maxSh: 0 })
-    splat.matrixAutoUpdate = false
-    splat.matrix.compose(SPLAT_POSITION, SPLAT_ROTATION, SPLAT_SCALE)
-    splat.opacity = 0
-    scene.add(splat)
+    streaming = new RadStreamScheduler({
+      splatBudget: SPLAT_BUDGET,
+      maxSh: 0,
+      maxResidentCpuBytes: MAX_CPU_BYTES,
+      maxResidentGpuBytes: MAX_GPU_BYTES,
+      fadeDurationMs: 400,
+    })
+    streaming.group.matrixAutoUpdate = false
+    streaming.group.matrix.compose(SPLAT_POSITION, SPLAT_ROTATION, SPLAT_SCALE)
+    scene.add(streaming.group)
+    streaming.setCamera(camera)
+    streaming.setResolutionFromRenderer(camera, renderer)
 
     const skyLoad = texLoader.loadAsync('/textures/MtTildeSkybox.png')
 
     try {
-      const [skyTex] = await Promise.all([skyLoad, splat.initialized])
+      await streaming.addSource({ url: SPLAT_URL })
+      // the render loop has to be running while the first detail loads
+      animate()
+      const [skyTex] = await Promise.all([skyLoad, streaming.firstRenderable])
       skyBoxBGTex = skyTex
       onSceneLoaded()
-      animate()
+      sceneReady = true
     } catch (error) {
       console.log('There was an error loading the scene', error)
     }
@@ -336,13 +372,16 @@ const MainCanvas = () => {
     renderer.setSize(w, h)
     composer.setSize( w, h);
 
-    effectSobel.uniforms[ 'resolution' ].value.x = w * window.devicePixelRatio * 64;
-    effectSobel.uniforms[ 'resolution' ].value.y = h * window.devicePixelRatio * 64;
+    effectSobel.uniforms[ 'resolution' ].value.x = w * renderer.getPixelRatio() * 64;
+    effectSobel.uniforms[ 'resolution' ].value.y = h * renderer.getPixelRatio() * 64;
 
-    effectPixel.uniforms[ "resolution" ].value.set( window.innerWidth, window.innerHeight ).multiplyScalar( window.devicePixelRatio );
+    effectPixel.uniforms[ "resolution" ].value.set( window.innerWidth, window.innerHeight ).multiplyScalar( renderer.getPixelRatio() );
 
     camera.aspect = w / h
     camera.updateProjectionMatrix()
+    if (streaming && streaming.setResolutionFromRenderer) {
+      streaming.setResolutionFromRenderer(camera, renderer)
+    }
   }
 
   const handleScroll = () => {

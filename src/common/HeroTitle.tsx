@@ -30,6 +30,10 @@ const Wrapper = styled.div`
   justify-content: center;
   padding: 0 6vw;
   pointer-events: none;
+
+  @media (max-width: 750px) {
+    padding: 0 3vw;
+  }
   z-index: 1;
 `;
 
@@ -51,6 +55,20 @@ const Title = styled.h1`
   @media (prefers-reduced-motion: reduce) {
     animation: none;
     opacity: 1;
+  }
+
+  /* Phones: "... IN REAL-TIME." drops to its own line, so the type can be
+     bigger. Sized so the longest first line, "WE CREATE FOR VIRTUAL
+     PRODUCTION" (32 monospace characters), still fits across the screen. */
+  @media (max-width: 750px) {
+    font-size: min(4.5vw, 26px);
+    line-height: 1.4;
+  }
+`;
+
+const Tail = styled.span`
+  @media (max-width: 750px) {
+    display: block;
   }
 `;
 
@@ -170,7 +188,7 @@ const HeroTitle = () => {
               )
             )}
           </Cycling>{" "}
-        ... IN REAL-TIME.
+          <Tail>... IN REAL-TIME.</Tail>
         </span>
       </Title>
     </Wrapper>

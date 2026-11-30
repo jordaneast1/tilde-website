@@ -52,7 +52,9 @@ const StyledDiv = styled.div`
 
 `
 
-const MainCanvas = () => {
+// onFail: called if WebGL can't start or the splat fails to load, so the page
+// can swap in the backup image instead of leaving a blank loading screen.
+const MainCanvas = ({ onFail = () => {} }) => {
 
 
   const threeElement = useRef();
@@ -119,10 +121,15 @@ const MainCanvas = () => {
   useEffect(() => {
     texLoader = new THREE.TextureLoader();
 
-    initScene()
-    initSnow()
-
-    if (controlsOn){  initControls()  }
+    try {
+      initScene()
+      initSnow()
+      if (controlsOn){  initControls()  }
+    } catch (error) {
+      console.log('Could not start the 3D scene', error)
+      onFail()
+      return
+    }
 
     then = 0;
   }, [])
@@ -291,6 +298,7 @@ const MainCanvas = () => {
       sceneReady = true
     } catch (error) {
       console.log('There was an error loading the scene', error)
+      onFail()
     }
   }
 
@@ -305,6 +313,14 @@ const MainCanvas = () => {
 
     controls.maxPolarAngle = Math.PI / 2.2
     controls.panSpeed = 1
+
+    // On touch screens the canvas sits under the whole hero, so letting it
+    // take touches would stop people swiping down the page. Keep the slow
+    // auto-rotate, but leave touch gestures to the browser for scrolling.
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      controls.enabled = false
+      renderer.domElement.style.touchAction = 'auto'
+    }
     controls.update()
 
   }

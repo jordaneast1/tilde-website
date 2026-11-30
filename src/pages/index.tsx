@@ -14,6 +14,7 @@ import styled from "styled-components";
 import MainCanvas from "../common/GaussianCanvas";
 import MobileCanvas from "../common/MobileCanvas";
 import HeroTitle from "../common/HeroTitle";
+import canRender3D from "../common/canRender3D";
 
 
 import AOS from "aos";
@@ -102,14 +103,12 @@ const home = () => {
 
   // Pick the background after mount: deciding during render made the
   // server HTML and first client render differ (React hydration errors).
-  // Small screens, and phones in landscape, get the lightweight image
-  // instead of downloading the full 3D splat scene.
+  // Any device that can run the 3D splat scene gets it, phones included;
+  // the rest get the still backup image. If the scene fails to load, it
+  // switches to the image too.
   const [canvasMode, setCanvasMode] = useState<"mobile" | "desktop" | null>(null);
   useEffect(() => {
-    const isPhoneLandscape =
-      window.matchMedia("(pointer: coarse)").matches &&
-      Math.min(window.innerWidth, window.innerHeight) <= 500;
-    setCanvasMode(window.innerWidth <= 750 || isPhoneLandscape ? "mobile" : "desktop");
+    setCanvasMode(canRender3D() ? "desktop" : "mobile");
   }, []);
 
 
@@ -127,9 +126,9 @@ return (
       <meta property="og:type" content="website" />
     </Helmet>
 
-   {/* don't render 3D canvas on small screen */}
+   {/* 3D scene on capable devices, backup image otherwise */}
     {canvasMode === "mobile" && <MobileCanvas />}
-    {canvasMode === "desktop" && <MainCanvas />}
+    {canvasMode === "desktop" && <MainCanvas onFail={() => setCanvasMode("mobile")} />}
 
     <Blank><HeroTitle /><ArrowDown to="/#work-header" data-aos="fade-up" data-aos-mirror="true" >˅</ArrowDown></Blank>
     <Work />
